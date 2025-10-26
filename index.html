@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ทดสอบตาบอดสี (Color Vision Test) — แบบอิชิฮาระจำลอง</title>
+  <meta name="description" content="เว็บทดสอบการมองเห็นสีแบบจำลองแนวอิชิฮาระ ใช้งานบนมือถือได้ ไม่เก็บข้อมูลส่วนตัว ใช้เพื่อการศึกษาเท่านั้น" />
+  <style>
+    :root{
+      --bg: #0b1020;
+      --panel: #111933;
+      --text: #e7ecff;
+      --muted:#9fb0ff;
+      --accent:#7aa2ff;
+      --good:#39d98a;
+      --bad:#ff6b6b;
+      --warn:#ffd166;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,Inter,Noto Sans Thai, sans-serif;
+      background: radial-gradient(1200px 800px at 80% -10%, #1a234a 0%, var(--bg) 60%) fixed; color:var(--text);
+      -webkit-font-smoothing:antialiased; text-rendering:optimizeLegibility;
+    }
+    .wrap{max-width:1100px; margin:0 auto; padding:16px;}
+    header{display:flex; gap:12px; align-items:center; justify-content:space-between; flex-wrap:wrap}
+    .brand{display:flex; gap:12px; align-items:center}
+    .logo{width:42px; height:42px; border-radius:14px; background:linear-gradient(135deg,#7aa2ff,#39d98a); display:grid; place-items:center; box-shadow:0 10px 30px rgba(122,162,255,.25)}
+    .logo span{font-weight:800; color:#0b1020}
+    h1{font-size:20px; margin:0}
+    .panel{background:linear-gradient(180deg,rgba(255,255,255,.04),rgba(255,255,255,.02)); border:1px solid rgba(255,255,255,.08); border-radius:16px; padding:16px; box-shadow: 0 10px 40px rgba(0,0,0,.25);}
+    .grid{display:grid; grid-template-columns:1fr; gap:16px}
+    @media(min-width:920px){ .grid{grid-template-columns: 1.2fr .8fr} }
+    .controls{display:flex; gap:8px; flex-wrap:wrap}
+    select,button,input[type=number]{background:#0e1733; color:var(--text); border:1px solid rgba(255,255,255,.12); border-radius:12px; padding:10px 12px; font-size:14px}
+    button{cursor:pointer}
+    button.primary{background:linear-gradient(135deg, #7aa2ff, #39d98a); color:#071124; font-weight:700; border:none}
+    button.ghost{background:transparent}
+    button:disabled{opacity:.6; cursor:not-allowed}
+    .muted{color:var(--muted)}
+    .stat{display:flex; align-items:center; gap:8px}
+    canvas{width:100%; height:auto; border-radius:16px; background:#0e1733; display:block}
+    .kbd{font-family:ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace; background:#0e1733; border:1px solid rgba(255,255,255,.15); border-radius:8px; padding:2px 6px;}
+    .resultBadge{display:inline-flex; align-items:center; gap:6px; padding:6px 10px; border-radius:999px; font-weight:700}
+    .ok{background:rgba(57,217,138,.15); color:#8ff3c7}
+    .warn{background:rgba(255,209,102,.15); color:#ffe8ae}
+    .bad{background:rgba(255,107,107,.15); color:#ffc1c1}
+    .keypad{display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:8px}
+    .keypad button{padding:14px 0; font-size:16px}
+    footer{opacity:.8; font-size:13px; margin:24px 0}
+    .sr-only{position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0}
+    .list{display:grid; gap:10px}
+    .list .row{display:flex; justify-content:space-between; align-items:center; padding:10px 12px; border:1px dashed rgba(255,255,255,.12); border-radius:12px}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="brand">
+        <div class="logo" aria-hidden="true"><span>CV</span></div>
+        <div>
+          <h1>ทดสอบตาบอดสี (Color Vision Test)</h1>
+          <div class="muted">เวอร์ชันทดลองแนวอิชิฮาระ • ใช้เพื่อการศึกษาเท่านั้น ไม่ใช่การวินิจฉัยทางการแพทย์</div>
+        </div>
+      </div>
+      <div class="stat">
+        <span class="muted">รอบทดสอบ:</span>
+        <strong id="roundStat">0 / 10</strong>
+      </div>
+    </header>
+
+    <div class="grid" role="main">
+      <section class="panel" aria-labelledby="plateTitle">
+        <h2 id="plateTitle" class="sr-only">แผ่นทดสอบ</h2>
+        <canvas id="plate" width="720" height="720" role="img" aria-label="แผ่นทดสอบตัวเลขบนพื้นจุดสี"></canvas>
+        <div class="controls" style="margin-top:12px">
+          <input id="answer" type="number" inputmode="numeric" pattern="[0-9]*" placeholder="พิมพ์ตัวเลขที่เห็น (1–2 หลัก)" aria-label="คำตอบตัวเลข" />
+          <button class="primary" id="submitBtn">ยืนยันคำตอบ</button>
+          <button class="ghost" id="skipBtn" title="ข้ามและนับเป็นผิด">ข้าม</button>
+          <button class="ghost" id="restartBtn">เริ่มใหม่</button>
+          <select id="digits">
+            <option value="2" selected>ตัวเลข 2 หลัก</option>
+            <option value="1">ตัวเลข 1 หลัก</option>
+          </select>
+          <select id="mode">
+            <option value="auto">โหมดอัตโนมัติ (สุ่มชนิดเพลท)</option>
+            <option value="deutan">เน้นตรวจ Deutan/Protan (แดง–เขียว)</option>
+            <option value="tritan">เน้นตรวจ Tritan (น้ำเงิน–เหลือง)</option>
+            <option value="control">เพลทควบคุม (ทุกคนควรเห็น)</option>
+          </select>
+        </div>
+        <div class="muted" style="margin-top:8px">คำแนะนำ: มองหาตัวเลขที่เกิดจากจุดสีที่คละอยู่บนพื้น อย่าจ้องใกล้เกินไป ระยะ ~50–70 ซม. แสงสม่ำเสมอ</div>
+      </section>
+
+      <aside class="panel" aria-labelledby="statusTitle">
+        <h2 id="statusTitle" style="margin-top:0">สถานะและผลลัพธ์</h2>
+        <div class="list" id="history"></div>
+        <hr style="border-color:rgba(255,255,255,.1); margin:14px 0">
+        <div id="summary"></div>
+      </aside>
+    </div>
+
+    <footer class="wrap">
+      <p>หมายเหตุ: แบบทดสอบนี้เป็นเวอร์ชันจำลองแนว <span class="kbd">Ishihara-like</span> เพื่อใช้เพื่อการศึกษาเท่านั้น หากต้องการผลที่แน่นอนควรตรวจโดยผู้เชี่ยวชาญด้านจักษุวิทยา</p>
+    </footer>
+  </div>
+
+<script>
+(function(){
+  const plate = document.getElementById('plate');
+  const ctx = plate.getContext('2d');
+  const answerInput = document.getElementById('answer');
+  const submitBtn = document.getElementById('submitBtn');
+  const skipBtn = document.getElementById('skipBtn');
+  const restartBtn = document.getElementById('restartBtn');
+  const roundStat = document.getElementById('roundStat');
+  const modeSel = document.getElementById('mode');
+  const digitsSel = document.getElementById('digits');
+  const historyEl = document.getElementById('history');
+  const summaryEl = document.getElementById('summary');
+
+  const TOTAL = 10;
+  let state = {
+    round: 0,
+    score: 0,
+    items: [], // {digit, guessed, kind}
+    current: null,
+  };
+
+  const rand = (min,max)=> Math.random()*(max-min)+min;
+  const choice = arr => arr[Math.floor(Math.random()*arr.length)];
+
+  // Color sets roughly inspired by plates: foreground/background pairs
+  // Each kind has pairs that are easy for normal vision but confusable for certain deficiencies
+  const COLOR_SETS = {
+    deutan: [ // red-green confusion
+      {fg:'#cf5a46', bg:'#58b06d'},
+      {fg:'#d56a4d', bg:'#5dbb77'},
+      {fg:'#d55b4d', bg:'#4fae7a'},
+    ],
+    tritan: [ // blue-yellow confusion
+      {fg:'#d6a23a', bg:'#5aa0d6'},
+      {fg:'#e1b247', bg:'#6aaadf'},
+      {fg:'#f0c25a', bg:'#6fb0e6'},
+    ],
+    control: [ // clearly distinct for most
+      {fg:'#e45df2', bg:'#35d39b'},
+      {fg:'#ffd166', bg:'#6aa8ff'},
+      {fg:'#ff6b6b', bg:'#8bff9a'},
+    ]
+  };
+
+  function newDigit(digits){
+    if(digits===2){
+      return Math.floor(rand(10,100)); // 10–99
+    } else {
+      return Math.floor(rand(2,10)); // 2–9 (หลีกเลี่ยง 0,1)
+    }
+  }
+
+  function genPlate(kind='auto'){
+    const selectedKind = (kind==='auto') ? choice(['deutan','deutan','tritan','control']) : kind;
+    const colors = choice(COLOR_SETS[selectedKind]);
+    const digit = newDigit(parseInt(digitsSel.value,10));
+
+    // paint background
+    ctx.clearRect(0,0,plate.width,plate.height);
+    ctx.fillStyle = '#0e1733';
+    ctx.fillRect(0,0,plate.width,plate.height);
+
+    // create mask from text on offscreen canvas
+    const off = document.createElement('canvas');
+    off.width = off.height = 720;
+    const ox = off.getContext('2d');
+
+    // Dynamic font size so the digit occupies ~60% width
+    const digitStr = String(digit);
+    const fontSize = (digitStr.length===1 ? 400 : 300); // scale for 2 digits
+    ox.fillStyle = '#000';
+    ox.fillRect(0,0,off.width,off.height);
+    ox.font = `bold ${fontSize}px system-ui, Arial, Helvetica, sans-serif`;
+    ox.textAlign = 'center';
+    ox.textBaseline = 'middle';
+    ox.fillStyle = '#fff';
+    ox.fillText(digitStr, off.width/2, off.height/2 + rand(-10,10));
+
+    const img = ox.getImageData(0,0,off.width,off.height);
+    const isDigitPixel = (x,y)=>{
+      const i = (y*img.width + x)*4;
+      // white ~ digit, black ~ background
+      return img.data[i] > 200; // red channel threshold
+    };
+
+    // Draw a circular plate area
+    const center = {x: plate.width/2, y: plate.height/2};
+    const radius = plate.width*0.44;
+
+    // dot field
+    const DOTS = 1400; // dense field
+    const jitter = 0.8; // color jitter factor
+
+    // helper: color jitter
+    function jitterColor(hex,amount=0.12){
+      const c = hexToRgb(hex);
+      const r = clamp(Math.round(c.r + (Math.random()*2-1)*255*amount),0,255);
+      const g = clamp(Math.round(c.g + (Math.random()*2-1)*255*amount),0,255);
+      const b = clamp(Math.round(c.b + (Math.random()*2-1)*255*amount),0,255);
+      return `rgb(${r},${g},${b})`;
+    }
+
+    // Populate dots
+    for(let i=0;i<DOTS;i++){
+      // Poisson-ish by rejection sampling inside circle
+      const ang = Math.random()*Math.PI*2;
+      const rad = Math.sqrt(Math.random())*radius; // denser center
+      const x = center.x + Math.cos(ang)*rad + rand(-1,1);
+      const y = center.y + Math.sin(ang)*rad + rand(-1,1);
+      const r = rand(6,16); // dot radius
+
+      // Skip if outside circle
+      if((x-center.x)**2 + (y-center.y)**2 > radius*radius) continue;
+
+      // Map canvas to mask coords
+      const mx = Math.max(0, Math.min(off.width-1, Math.floor(x)));
+      const my = Math.max(0, Math.min(off.height-1, Math.floor(y)));
+      const onDigit = isDigitPixel(mx,my);
+
+      // choose color set (fg for digit, bg for field)
+      const hex = onDigit ? colors.fg : colors.bg;
+      const fill = jitterColor(hex, onDigit ? 0.08 : 0.12);
+
+      // Outline with subtle dark stroke to improve legibility on small screens
+      ctx.beginPath();
+      ctx.arc(x,y,r,0,Math.PI*2);
+      ctx.closePath();
+      ctx.fillStyle = fill;
+      ctx.fill();
+    }
+
+    // soft vignette
+    const grad = ctx.createRadialGradient(center.x,center.y,radius*0.2, center.x,center.y, radius*1.15);
+    grad.addColorStop(0,'rgba(0,0,0,0)');
+    grad.addColorStop(1,'rgba(0,0,0,.4)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(center.x,center.y,radius*1.1,0,Math.PI*2);
+    ctx.closePath();
+    ctx.fill();
+
+    state.current = {digit, kind: selectedKind};
+    roundStat.textContent = `${state.round} / ${TOTAL}`;
+    answerInput.value = '';
+    answerInput.focus();
+    updateHistory();
+  }
+
+  function clamp(v,min,max){return Math.max(min,Math.min(max,v))}
+  function hexToRgb(hex){
+    const c = hex.replace('#','');
+    const n = parseInt(c,16);
+    return {r:(n>>16)&255, g:(n>>8)&255, b:n&255};
+  }
+
+  function submit(guessed){
+    if(!state.current) return;
+    const correct = String(guessed) === String(state.current.digit);
+    state.items.push({
+      digit: state.current.digit,
+      guessed: guessed===null? 'skip': guessed,
+      correct,
+      kind: state.current.kind
+    });
+    if(correct) state.score++;
+    state.round++;
+    if(state.round>=TOTAL){
+      finish();
+    }else{
+      genPlate(modeSel.value);
+    }
+  }
+
+  function finish(){
+    roundStat.textContent = `${TOTAL} / ${TOTAL}`;
+    answerInput.disabled = true;
+    submitBtn.disabled = true;
+    skipBtn.disabled = true;
+
+    // Analyze by kind buckets
+    const byKind = {deutan:{wrong:0,total:0}, tritan:{wrong:0,total:0}, control:{wrong:0,total:0}};
+    for(const it of state.items){
+      byKind[it.kind].total++;
+      if(!it.correct) byKind[it.kind].wrong++;
+    }
+
+    const dRate = rate(byKind.deutan);
+    const tRate = rate(byKind.tritan);
+    const cRate = rate(byKind.control);
+
+    let badgeClass = 'ok', verdict='การรับรู้สีโดยรวมปกติ';
+    if(dRate.wrong>=0.5 && cRate.wrong<0.3){ badgeClass='warn'; verdict='มีแนวโน้มบกพร่องสี แดง–เขียว (Deutan/Protan?)'; }
+    if(tRate.wrong>=0.5 && cRate.wrong<0.3){ badgeClass='warn'; verdict='มีแนวโน้มบกพร่องสี น้ำเงิน–เหลือง (Tritan?)'; }
+    if((dRate.wrong>=0.5 || tRate.wrong>=0.5) && cRate.wrong>=0.4){ badgeClass='bad'; verdict='ผลไม่สอดคล้อง แนะนําให้ตรวจซ้ำในสภาพแสงที่เหมาะสมหรือพบแพทย์'; }
+
+    summaryEl.innerHTML = `
+      <div class="resultBadge ${badgeClass}">
+        <span>ผลเบื้องต้น:</span>
+        <span>${verdict}</span>
+      </div>
+      <div style="margin-top:10px">
+        คะแนนรวม: <strong>${state.score} / ${TOTAL}</strong>
+      </div>
+      <div class="list" style="margin-top:10px">
+        <div class="row"><span>ผิดในเพลท Deutan/Protan</span><strong>${byKind.deutan.wrong} / ${byKind.deutan.total}</strong></div>
+        <div class="row"><span>ผิดในเพลท Tritan</span><strong>${byKind.tritan.wrong} / ${byKind.tritan.total}</strong></div>
+        <div class="row"><span>ผิดในเพลทควบคุม</span><strong>${byKind.control.wrong} / ${byKind.control.total}</strong></div>
+      </div>
+      <p class="muted" style="margin-top:10px">คำเตือน: แบบทดสอบออนไลน์ได้รับผลจากความสว่างจอ สีสันจอ และสภาพแสงรอบตัว ผลนี้ใช้เพื่อการประเมินเบื้องต้นเท่านั้น</p>
+    `;
+  }
+
+  function rate(bucket){
+    const wrong = bucket.wrong;
+    const total = Math.max(bucket.total, 1);
+    return {wrong: wrong/total, total};
+  }
+
+  function restart(){
+    state = {round:0, score:0, items:[], current:null};
+    answerInput.disabled = false; submitBtn.disabled = false; skipBtn.disabled = false;
+    summaryEl.innerHTML='';
+    updateHistory();
+    genPlate(modeSel.value);
+  }
+
+  function updateHistory(){
+    historyEl.innerHTML = '';
+    state.items.forEach((it, idx)=>{
+      const row = document.createElement('div');
+      row.className = 'row';
+      const left = document.createElement('span');
+      left.textContent = `ข้อที่ ${idx+1} — เห็นเลข ${it.digit}`;
+      const right = document.createElement('strong');
+      right.style.color = it.correct ? 'var(--good)' : 'var(--bad)';
+      right.textContent = it.correct ? `ถูก (${it.guessed})` : `ผิด (${it.guessed==='skip'?'ข้าม':it.guessed})`;
+      row.append(left,right);
+      historyEl.appendChild(row);
+    });
+  }
+
+  submitBtn.addEventListener('click', ()=>{
+    const v = answerInput.value.trim();
+    if(!v) return answerInput.focus();
+    submit(v);
+  });
+  skipBtn.addEventListener('click', ()=> submit(null));
+  restartBtn.addEventListener('click', restart);
+  modeSel.addEventListener('change', ()=>{
+    // regenerate current plate without changing round
+    if(state.round<TOTAL) genPlate(modeSel.value);
+  });
+  digitsSel.addEventListener('change', ()=>{
+    if(state.round<TOTAL) genPlate(modeSel.value);
+  });
+  answerInput.addEventListener('keydown', (e)=>{
+    if(e.key==='Enter') submit(answerInput.value.trim());
+  });
+
+  // init
+  restart();
+})();
+</script>
+</body>
+</html>
